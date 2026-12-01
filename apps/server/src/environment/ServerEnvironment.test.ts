@@ -359,7 +359,19 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
         expect(emptyUrl.capabilities.agentActivityPublishing).toBe(false);
 
         yield* secrets.set(RELAY_URL_SECRET, encode("https://relay.example"));
-        const linked = yield* serverEnvironment.getDescriptor;
+        const linkedWithoutRelay = yield* serverEnvironment.getDescriptor;
+        expect(linkedWithoutRelay.capabilities.agentActivityPublishing).toBe(false);
+
+        const previousRelay = process.env.T3CODE_ALLOW_UNENCRYPTED_RELAY;
+        process.env.T3CODE_ALLOW_UNENCRYPTED_RELAY = "1";
+        const linked = yield* serverEnvironment.getDescriptor.pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (previousRelay === undefined) delete process.env.T3CODE_ALLOW_UNENCRYPTED_RELAY;
+              else process.env.T3CODE_ALLOW_UNENCRYPTED_RELAY = previousRelay;
+            }),
+          ),
+        );
         expect(linked.capabilities.agentActivityPublishing).toBe(true);
 
         yield* secrets.set(PUBLISH_AGENT_ACTIVITY_SECRET, encode("false"));
@@ -372,6 +384,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
   // The descriptor is the clients' liveness probe; a stalled secrets read must not hang it.
   it.effect("answers the descriptor while secret file reads are stalled", () =>
     Effect.gen(function* () {
+      const previousRelay = process.env.T3CODE_ALLOW_UNENCRYPTED_RELAY;
+      process.env.T3CODE_ALLOW_UNENCRYPTED_RELAY = "1";
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (previousRelay === undefined) delete process.env.T3CODE_ALLOW_UNENCRYPTED_RELAY;
+          else process.env.T3CODE_ALLOW_UNENCRYPTED_RELAY = previousRelay;
+        }),
+      );
       const fileSystem = yield* FileSystem.FileSystem;
       const baseDir = yield* fileSystem.makeTempDirectoryScoped({
         prefix: "t3-server-environment-stalled-secrets-test-",

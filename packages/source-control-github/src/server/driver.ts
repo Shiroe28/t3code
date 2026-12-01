@@ -57,7 +57,11 @@ const makeSignIn = Effect.gen(function* () {
   } satisfies SourceControlSignIn;
 });
 
+const STAR_REPOSITORY = "pingdotgg/t3code";
+
 const starredPath = (repository: string) => {
+  // Host GitHub credentials can only star this repository, never an arbitrary one.
+  if (repository !== STAR_REPOSITORY) return undefined;
   const segments = repository.split("/");
   // "." and ".." survive encoding and would normalize the URL out of user/starred.
   return segments.length === 2 && segments.every((segment) => !["", ".", ".."].includes(segment))

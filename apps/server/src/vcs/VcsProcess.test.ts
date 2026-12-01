@@ -595,3 +595,32 @@ describe("VcsProcess.run", () => {
     }).pipe(provideLive),
   );
 });
+
+describe("git credential environment", () => {
+  it("strips host tokens from every git command and the ssh agent from local and submodule commands", () => {
+    expect(VcsProcess.gitCredentialEnvOverrides(["status"])).toMatchObject({
+      GITHUB_TOKEN: undefined,
+      GH_TOKEN: undefined,
+      SSH_AUTH_SOCK: undefined,
+    });
+    expect(
+      VcsProcess.gitCredentialEnvOverrides(["-C", "repo", "submodule", "update"]),
+    ).toMatchObject({
+      GITHUB_TOKEN: undefined,
+      SSH_AUTH_SOCK: undefined,
+    });
+    const push = VcsProcess.gitCredentialEnvOverrides(["push", "origin", "main"]);
+    expect(push.GITHUB_TOKEN).toBe(undefined);
+    expect("SSH_AUTH_SOCK" in push).toBe(false);
+    const fetch = VcsProcess.gitCredentialEnvOverrides(["fetch"]);
+    expect("SSH_AUTH_SOCK" in fetch).toBe(false);
+    expect(fetch.GITHUB_TOKEN).toBe(undefined);
+  });
+
+  it("points submodule hook lookup at a path git will not run", () => {
+    const env = VcsProcess.gitUntrustedHookEnv({}, ["submodule", "update", "--init"], "linux");
+    expect(env.GIT_CONFIG_KEY_0).toBe("core.hooksPath");
+    expect(env.GIT_CONFIG_VALUE_0).toBe("/dev/null");
+    expect(VcsProcess.gitUntrustedHookEnv({}, ["status"], "linux")).toEqual({});
+  });
+});

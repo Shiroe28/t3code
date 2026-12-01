@@ -26,6 +26,9 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import type { RelayManagedEndpointRuntimeConfig } from "@t3tools/contracts/relay";
 import * as RelayClient from "@t3tools/shared/relayClient";
 
+// Connector tests exercise the relay client. Production stays off without this variable.
+process.env.T3CODE_ALLOW_UNENCRYPTED_RELAY ??= "1";
+
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ManagedEndpointRuntime from "./ManagedEndpointRuntime.ts";
@@ -96,7 +99,10 @@ const buildCloudManagedEndpointRuntime = (
       Effect.provide(context),
     );
   }).pipe(
-    Effect.provideService(HostProcess.Environment, env),
+    Effect.provideService(HostProcess.Environment, {
+      T3CODE_ALLOW_UNENCRYPTED_RELAY: "1",
+      ...env,
+    }),
     Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
   );
 
@@ -598,7 +604,7 @@ describe("CloudManagedEndpointRuntime", () => {
       yield* runtime.applyConfig(null);
       expect(fixture.killed).toEqual([800, 801]);
     }).pipe(
-      Effect.provideService(HostProcess.Environment, {}),
+      Effect.provideService(HostProcess.Environment, { T3CODE_ALLOW_UNENCRYPTED_RELAY: "1" }),
       Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
     ),
   );
@@ -1576,6 +1582,21 @@ describe("CloudManagedEndpointRuntime", () => {
       expect(yield* Queue.take(spawned)).toBe("2026.9.3");
       yield* Deferred.succeed(releaseInstall, undefined);
       expect(yield* Queue.take(spawned)).toBe(RelayClient.CLOUDFLARED_VERSION);
+    }),
+  );
+
+  it.effect("does not start a tunnel unless unencrypted relay is explicitly allowed", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeTransportSpawner();
+      const runtime = yield* buildCloudManagedEndpointRuntime(
+        fixture.spawner,
+        layerRelayClientAvailable,
+        unusedHttpClient,
+        emptySecretStoreLayer,
+        { T3CODE_ALLOW_UNENCRYPTED_RELAY: "" },
+      );
+      expect(yield* runtime.applyConfig(tunnelConfig)).toEqual({ status: "disabled" });
+      expect(fixture.killed).toEqual([]);
     }),
   );
 });

@@ -148,6 +148,63 @@ const SERVER_GIT_CONFIG = [
   ["gc.auto", "0"],
 ] as const;
 
+const GIT_TOKEN_ENV_NAMES = [
+  "GH_TOKEN",
+  "GITHUB_TOKEN",
+  "GH_ENTERPRISE_TOKEN",
+  "GITHUB_PAT",
+] as const;
+
+const GIT_SSH_ENV_NAMES = ["SSH_AUTH_SOCK", "SSH_AGENT_PID", "GIT_SSH", "GIT_SSH_COMMAND"] as const;
+
+const GIT_COMMANDS_THAT_KEEP_SSH = new Set(["push", "fetch", "pull", "clone", "ls-remote", "lfs"]);
+
+/** The git subcommand, skipping options that take a value (`-C`, `-c`, `--git-dir`). */
+export const gitSubcommand = (args: readonly string[]): string | undefined => {
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === undefined || arg.length === 0) continue;
+    if (arg === "--") return undefined;
+    if (!arg.startsWith("-")) return arg;
+    if (
+      arg === "-C" ||
+      arg === "-c" ||
+      arg === "--git-dir" ||
+      arg === "--work-tree" ||
+      arg === "--namespace"
+    ) {
+      index += 1;
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Host tokens never enter a git process. The SSH agent stays only for the user's own
+ * network commands. Submodule updates and local commands (including hooks they run)
+ * do not inherit it.
+ */
+export const gitCredentialEnvOverrides = (args: readonly string[]): NodeJS.ProcessEnv => {
+  const subcommand = gitSubcommand(args);
+  const stripSsh =
+    subcommand === undefined ||
+    subcommand === "submodule" ||
+    !GIT_COMMANDS_THAT_KEEP_SSH.has(subcommand);
+  const names = stripSsh ? [...GIT_TOKEN_ENV_NAMES, ...GIT_SSH_ENV_NAMES] : GIT_TOKEN_ENV_NAMES;
+  return Object.fromEntries(names.map((name) => [name, undefined]));
+};
+
+/** Submodule init/update must not run the submodule's hooks. */
+export const gitUntrustedHookEnv = (
+  env: NodeJS.ProcessEnv,
+  args: readonly string[],
+  platform: NodeJS.Platform,
+): NodeJS.ProcessEnv => {
+  if (gitSubcommand(args) !== "submodule") return {};
+  if (!args.some((arg) => arg === "update" || arg === "init")) return {};
+  return gitConfigEnv(env, "core.hooksPath", "/dev/null", platform);
+};
+
 export const serverGitConfigEnv = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform) => {
   const added: NodeJS.ProcessEnv = {};
   for (const [key, value] of SERVER_GIT_CONFIG) {
@@ -265,6 +322,10 @@ export const make = Effect.gen(function* () {
           ...(input.command === "git" ? { LANGUAGE: "C" } : {}),
           ...input.env,
           ...serverGitConfigEnv({ ...process.env, ...input.env }, hostPlatform),
+          ...(input.command === "git"
+            ? gitUntrustedHookEnv({ ...process.env, ...input.env }, input.args, hostPlatform)
+            : {}),
+          ...(input.command === "git" ? gitCredentialEnvOverrides(input.args) : {}),
         },
         timeout: input.timeoutMs ?? DEFAULT_TIMEOUT_MS,
         maxOutputBytes: input.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES,

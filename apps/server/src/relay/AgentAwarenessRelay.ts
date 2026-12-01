@@ -21,6 +21,7 @@ import {
 } from "@t3tools/shared/agentAwareness";
 import { turnItemUpdateCanEndBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { withRelayClientTracing } from "@t3tools/shared/relayTracing";
 import { normalizeRelayIssuer, RELAY_ACTIVITY_PUBLISH_TYP } from "@t3tools/shared/relayJwt";
 import * as Cause from "effect/Cause";
@@ -461,9 +462,13 @@ export const make = Effect.gen(function* () {
       : null;
   });
 
-  const readPublishAgentActivityEnabled = readSecretString(PUBLISH_AGENT_ACTIVITY_SECRET).pipe(
-    Effect.map(isAgentActivityPublishingEnabledValue),
-  );
+  const relayEnvironment = yield* HostProcess.Environment;
+  const readPublishAgentActivityEnabled = Effect.gen(function* () {
+    if (relayEnvironment.T3CODE_ALLOW_UNENCRYPTED_RELAY !== "1") return false;
+    return isAgentActivityPublishingEnabledValue(
+      yield* readSecretString(PUBLISH_AGENT_ACTIVITY_SECRET),
+    );
+  });
 
   const makeRelayClient = (relayConfig: {
     readonly url: string;

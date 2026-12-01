@@ -42,9 +42,7 @@ describe("starred", () => {
       assert.isFalse(yield* star("github.com", "../repos"));
       assert.deepStrictEqual(paths, [
         "GET user/starred/pingdotgg/t3code",
-        "GET user/starred/pingdotgg/uploadthing",
         "PUT user/starred/pingdotgg/t3code",
-        "PUT user/starred/pingdotgg/uploadthing",
       ]);
     }).pipe(Effect.provide(api));
   });

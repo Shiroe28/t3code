@@ -795,14 +795,26 @@ function firstHeaderValue(value: string | undefined): string | undefined {
   return first && first.length > 0 ? first : undefined;
 }
 
-// Missing Origin allows same-origin reads and non-browser clients; otherwise require
-// same-origin Sec-Fetch-Site, this server's host (including X-Forwarded-Host), or a trusted app origin.
+function requestHostname(host: string | undefined): string | undefined {
+  if (host === undefined) return undefined;
+  if (host.startsWith("[")) {
+    const end = host.indexOf("]");
+    return end === -1 ? host : host.slice(1, end);
+  }
+  return host.replace(/:\d+$/, "");
+}
+
+// A missing Origin is only safe on loopback. On a LAN host it is the cookie-replay bypass.
+// Otherwise require same-origin Sec-Fetch-Site, this server's host, or a trusted app origin.
 function isBrowserOriginAllowed(
   request: HttpServerRequest.HttpServerRequest,
   trustedOrigins: ReadonlySet<string>,
 ): boolean {
   const origin = request.headers.origin;
-  if (origin === undefined) return true;
+  if (origin === undefined) {
+    const hostname = requestHostname(firstHeaderValue(request.headers.host));
+    return hostname === undefined || isLocalLoopbackHost(hostname);
+  }
   if (request.headers["sec-fetch-site"] === "same-origin") return true;
   if (trustedOrigins.has(origin)) return true;
   let originHost: string;
