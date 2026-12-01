@@ -876,7 +876,7 @@ fn process_refresh_kind() -> ProcessRefreshKind {
         .with_memory()
         .with_cpu()
         .with_disk_usage()
-        .with_cmd(UpdateKind::Always)
+        .with_cmd(UpdateKind::Never)
         .without_tasks()
 }
 
@@ -1852,7 +1852,7 @@ mod tests {
     fn refreshes_commands_without_enumerating_linux_tasks() {
         let refresh_kind = process_refresh_kind();
 
-        assert_eq!(refresh_kind.cmd(), UpdateKind::Always);
+        assert_eq!(refresh_kind.cmd(), UpdateKind::Never);
         assert!(!refresh_kind.tasks());
         assert!(refresh_kind.cpu());
         assert!(refresh_kind.memory());

@@ -740,6 +740,13 @@ export const make = Effect.gen(function* () {
         : { status: "disabled" };
     }
 
+    // The relay terminates TLS and sees plaintext. It stays off unless explicitly allowed.
+    // `env` is the environment captured when this runtime was built, so tests can opt in.
+    if (env.T3CODE_ALLOW_UNENCRYPTED_RELAY !== "1") {
+      yield* stopActive;
+      return { status: "disabled" };
+    }
+
     const nextConfigKey = runtimeConfigKey(config);
     const active = yield* Ref.get(activeRef);
     if (active?.configKey === nextConfigKey) {

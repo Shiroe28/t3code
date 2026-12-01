@@ -5,6 +5,7 @@ import * as NodeOS from "node:os";
 
 import {
   formatHostForUrl,
+  isLocalLoopbackHost,
   isPrivateNetworkHost,
   isSharedAddressSpaceHost,
   isWildcardHost,
@@ -69,8 +70,10 @@ export const isVirtualInterface = (name: string, platform: NodeJS.Platform): boo
  * plain or IPv4-mapped IPv6 form.
  */
 export const isPrivateNetworkAddress = (address: string): boolean => {
-  const ipv4 = address.replace(/^::ffff:/i, "");
-  return NodeNet.isIPv4(ipv4) && !ipv4.startsWith("169.254.") && isPrivateNetworkHost(ipv4);
+  const normalized = address.replace(/^::ffff:/i, "");
+  // `isIPv4` rejects `::1`, which dropped loopback tunnels on IPv6.
+  if (!NodeNet.isIPv4(normalized)) return isLocalLoopbackHost(normalized);
+  return !normalized.startsWith("169.254.") && isPrivateNetworkHost(normalized);
 };
 
 /**

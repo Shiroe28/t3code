@@ -986,7 +986,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
         });
         yield* upgrade({ origin: "t3code://app" });
         yield* upgrade({ origin: "http://localhost:5733" });
-        yield* upgrade({});
+        const missingOrigin = yield* Effect.flip(upgrade({}));
+        expect(missingOrigin._tag).toBe("ServerAuthInvalidCredentialError");
 
         const otherPort = yield* Effect.flip(upgrade({ origin: "http://192.168.1.50:8080" }));
         expect(otherPort._tag).toBe("ServerAuthInvalidCredentialError");

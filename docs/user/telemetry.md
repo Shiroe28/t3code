@@ -1,21 +1,27 @@
 # Product usage data and diagnostics
 
-T3 Code sends lightweight product usage events and relay connection traces to keep the app reliable and fast. Prompts, responses, file contents, and credentials are never included (unless you explicitly approve an [agent feedback](#agent-feedback) card with conversation text attached).
+This build does not send product usage events, install IDs, or client device IDs to `ingest.t3.codes`, PostHog, or Axiom. `T3CODE_TELEMETRY_ENABLED` does not turn that back on, and the server does not write an anonymous install id to disk.
+
+Prompts, responses, file contents, and credentials stay on the machine (unless you explicitly approve an [agent feedback](#agent-feedback) card with conversation text attached).
 
 ## Product usage events
 
-The server sends usage events to `ingest.t3.codes` under a hashed random install ID (plus a hashed T3 Connect account ID when signed in, and random client device IDs). Events contain provider, catalog model name (non-catalog models report as custom), reasoning effort, permission mode, turn/request outcome, duration, release channel, and token counts.
+The analytics sender is a no-op. It does not contact `ingest.t3.codes` and it does not keep a hashed install id.
 
 ## Disable telemetry
 
-- **Server / CLI**: Set `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` before starting (`DO_NOT_TRACK=1` takes precedence). CI environments (`CI`, `GITHUB_ACTIONS`, `GITLAB_CI`, `JENKINS_URL`) disable telemetry by default unless `T3CODE_TELEMETRY_ENABLED=true`.
-- **Desktop app**: Export `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` in your shell profile (macOS/Linux) or user environment variables (Windows) and restart.
-- **Managed policy**: Administrators can set `"telemetry": false` in [managed policy](./managed-policy.md#other-capabilities) for servers and desktop apps.
-- **Mobile app**: Toggle **Send crash reports** and **Send connection traces** separately in **Settings → About T3 Code → Diagnostics**.
+Telemetry is already off. These variables are ignored for product analytics in this build:
+
+- **Server / CLI**: `T3CODE_TELEMETRY_ENABLED` and `DO_NOT_TRACK`.
+- **Desktop app**: the same variables in your shell profile or user environment.
+- **Managed policy**: `"telemetry": false` in [managed policy](./managed-policy.md#other-capabilities) is unnecessary for product analytics here.
+- **Mobile app**: connection traces are not given an Axiom URL unless you set `EXPO_PUBLIC_OTLP_TRACES_URL` yourself. **Settings → About T3 Code → Diagnostics** still controls any traces you configure.
 
 ## Relay connection diagnostics
 
-T3 Connect sends connection timings, request paths, environment/thread IDs, and error types (no addresses, logs, or stack frames) to Axiom. Disabled by the server telemetry opt-outs above or by `T3CODE_OTEL_SDK_DISABLED` / `OTEL_SDK_DISABLED`.
+T3 Connect is not started unless `T3CODE_ALLOW_UNENCRYPTED_RELAY=1`. The relay terminates TLS on T3-operated infrastructure and does not encrypt payloads end to end, so this build leaves it off. Publish agent activity stays off with it.
+
+If you turn the relay on, it can send connection timings, request paths, environment/thread IDs, and error types (no addresses, logs, or stack frames). `T3CODE_OTEL_SDK_DISABLED` / `OTEL_SDK_DISABLED` still stop those traces.
 
 ## Agent feedback
 
@@ -29,7 +35,7 @@ Approval cards show exact payloads (expected/actual/workaround, turn outline wit
 
 ## Agent activity for mobile notifications
 
-**Settings → Sharing & access → Publish agent activity** sends project/thread titles, model names, and turn status to the T3 Connect relay for [mobile notifications and live activities](./mobile-notifications.md). This is independent of telemetry—turn it off directly on the host if you don't want it.
+**Settings → Sharing & access → Publish agent activity** would send project/thread titles, model names, and turn status to the T3 Connect relay for [mobile notifications and live activities](./mobile-notifications.md). This build does not publish that activity unless `T3CODE_ALLOW_UNENCRYPTED_RELAY=1`.
 
 ## Export diagnostics to your own OpenTelemetry receiver
 
